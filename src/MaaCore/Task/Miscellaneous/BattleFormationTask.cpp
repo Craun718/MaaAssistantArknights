@@ -1,5 +1,6 @@
 #include "BattleFormationTask.h"
 
+#include <algorithm>
 #include <ranges>
 #include <set>
 
@@ -280,6 +281,11 @@ bool asst::BattleFormationTask::add_formation(battle::Role role, const std::vect
 
     click_role_table(battle::Role::Unknown);
     click_role_table(role);
+    if (role == battle::Role::Unknown) {
+        // 从具体职业页签切回全部页签时，列表可能仍停在原职业所在位置；
+        // 多职业干员组需要完整扫描全部列表，先回到最左页再开始。
+        rewind_oper_list_to_left();
+    }
     bool has_error = false;
     int swipe_times = 0;
     int overall_swipe_times = 0; // 完整从左到右滑动的次数
@@ -814,6 +820,38 @@ void asst::BattleFormationTask::swipe_to_the_left(int times)
         ProcessTask(*this, { "BattleFormationOperListSwipeToTheLeft" }).run();
     }
     sleep(Config.get_options().task_delay); // 可能有界面回弹，睡一会儿
+}
+
+void asst::BattleFormationTask::rewind_oper_list_to_left()
+{
+    LogTraceFunction;
+
+    const auto get_page_names = [](const std::vector<QuickFormationOper>& opers) {
+        std::vector<std::string> names;
+        names.reserve(opers.size());
+        for (const auto& oper : opers) {
+            names.emplace_back(oper.text);
+        }
+        std::ranges::sort(names);
+        return names;
+    };
+
+    sleep(Config.get_options().task_delay); // 等待切页签后的列表动画结束
+    auto last_page = get_page_names(analyzer_opers(ctrler()->get_image()));
+    int rewind_times = 0;
+    constexpr int MaxRewindTimes = 64; // 每页 10 人，足够覆盖完整干员列表
+    while (rewind_times < MaxRewindTimes && !need_exit()) {
+        ProcessTask(*this, { "BattleFormationOperListSwipeToTheLeft" }).run();
+        ++rewind_times;
+        auto current_page = get_page_names(analyzer_opers(ctrler()->get_image()));
+        if (!current_page.empty() && current_page == last_page) {
+            break;
+        }
+        last_page = std::move(current_page);
+    }
+    sleep(Config.get_options().task_delay); // 可能有界面回弹，睡一会儿
+    m_last_oper_name.clear();
+    LogInfo << __FUNCTION__ << "| Rewound" << rewind_times << "times";
 }
 
 bool asst::BattleFormationTask::confirm_selection()

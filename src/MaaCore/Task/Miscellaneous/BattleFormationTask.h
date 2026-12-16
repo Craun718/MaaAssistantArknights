@@ -128,6 +128,8 @@ protected:
     bool check_and_select_skill(OperInfo& oper_info, const battle::OperUsage& oper, bool ignore, int delay);
     void swipe_page();
     void swipe_to_the_left(int times = 2);
+    // 将干员列表滑回最左页，避免切换页签后仍停在列表中间
+    void rewind_oper_list_to_left();
     bool confirm_selection();
     bool click_role_table(battle::Role role);
     bool select_random_support_unit();
